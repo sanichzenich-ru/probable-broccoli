@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>DOF Precision Alpha Final</title>
+    <style>
+        :root { --accent: #ffcc00; --bg: #121212; --card: #1e1e1e; --text: #e0e0e0; --blue: #007aff; --grid: #444; --red: #ff3b30; }
+        body { font-family: -apple-system, system-ui, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 10px; display: flex; justify-content: center; }
+        .iphone-wrapper { width: 100%; max-width: 414px; }
+        
+        h2 { font-size: 1rem; text-align: center; margin-bottom: 12px; color: #fff; text-transform: uppercase; letter-spacing: 1px; }
+        
+        /* Блоки Альфа-версии */
+        .global-config { background: var(--card); padding: 12px; border-radius: 14px; margin-bottom: 12px; border: 1px solid #333; display: grid; grid-template-columns: 1fr 1.2fr; gap: 8px; align-items: flex-end; }
+        .config-item { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+        .config-item label { font-size: 0.65rem; font-weight: bold; color: #888; text-transform: uppercase; text-align: center; }
+        
+        .lens-card { background: var(--card); border-radius: 16px; padding: 12px; margin-bottom: 12px; border: 1px solid #2a2a2a; }
+        .lens-header { font-size: 0.85rem; font-weight: bold; color: var(--accent); margin-bottom: 10px; text-transform: uppercase; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #333; padding-bottom: 6px; }
+
+        .inputs-grid { display: flex; justify-content: center; gap: 8px; margin-bottom: 15px; }
+        .input-group { flex: 1; }
+        .input-group label { display: block; font-size: 0.7rem; color: #aaa; margin-bottom: 4px; text-align: center; }
+        
+        input[type="number"], select { width: 100%; height: 45px; background: #000; border: 2px solid #444; color: #fff; padding: 10px 0; border-radius: 8px; font-size: 1.1rem; font-weight: bold; text-align: center; outline: none; box-sizing: border-box; }
+        select { appearance: none; text-align-last: center; font-size: 0.85rem; }
+        input:focus { border-color: var(--accent); }
+        
+        .viz { position: relative; margin: 25px 0 20px 0; padding-bottom: 10px; }
+        .track { height: 30px; background: #151515; border-radius: 4px; position: relative; overflow: hidden; border: 1px solid var(--grid); }
+        .grid-tick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--grid); z-index: 1; }
+        .grid-label { position: absolute; bottom: -18px; font-size: 9px; color: #777; transform: translateX(-50%); font-weight: bold; }
+
+        .dof-zone { position: absolute; top: 0; height: 100%; background: rgba(255, 204, 0, 0.3); border-left: 1px solid var(--accent); border-right: 1px solid var(--accent); z-index: 2; transition: 0.2s; }
+        .focus-line { position: absolute; top: 0; height: 100%; width: 2px; background: #ff3b30; z-index: 5; }
+        .h-line { position: absolute; top: 0; height: 100%; width: 2px; border-left: 1px dashed var(--blue); z-index: 4; }
+        .h-tag { position: absolute; top: -15px; font-size: 10px; color: var(--blue); transform: translateX(-50%); font-weight: bold; }
+
+        .res-row { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 5px; margin-top: 10px; font-size: 0.8rem; border-top: 1px solid #333; padding-top: 10px; align-items: center; }
+        .res-item { display: flex; flex-direction: column; align-items: center; text-align: center; }
+        .res-item span { font-size: 0.65rem; color: #888; text-transform: uppercase; margin-bottom: 2px; }
+        .res-item b { color: var(--accent); font-size: 0.95rem; }
+        .res-center { background: #262626; padding: 6px 2px; border-radius: 6px; border: 1px solid #333; }
+        .res-center b { color: var(--red); font-size: 1.05rem; }
+
+        /* --- НИЖНИЙ БЛОК: ФИКСИРОВАННЫЕ СЛОИ --- */
+        .bottom-scale-container {
+            background: var(--card); border-radius: 12px; 
+            padding: 10px 12px; border: 1px solid #333; margin-top: 5px;
+            display: flex; flex-direction: column; gap: 8px;
+        }
+        
+        .scale-title {
+            font-size: 0.58rem; color: #777; font-weight: 800; text-transform: uppercase; letter-spacing: 0.3px; 
+            text-align: justify; text-align-last: justify; width: 100%;
+        }
+
+        .scale-flex-row { display: flex; align-items: center; gap: 15px; width: 100%; }
+
+        .scale-wrapper { flex: 1; position: relative; height: 50px; }
+        
+        /* Слой с цифрами - прибит к верху */
+        .stops-labels-layer { position: absolute; top: 0; left: 5px; right: 5px; height: 15px; }
+        .stop-num { position: absolute; font-size: 9px; color: #aaa; font-weight: 600; transform: translateX(-50%); top: 0; }
+
+        /* Слой с линией и маркерами - прибит к низу */
+        .stops-axis-layer { position: absolute; bottom: 10px; left: 5px; right: 5px; height: 20px; }
+        .scale-line-base { position: absolute; bottom: 8px; left: 0; right: 0; height: 2px; background: #555; }
+        .stop-tick-min { position: absolute; width: 1px; height: 6px; background: #777; bottom: 8px; }
+
+        /* Маркеры двигаются ТОЛЬКО по нижней оси */
+        .lens-marker {
+            position: absolute; 
+            width: 13px; height: 13px; border-radius: 2px; 
+            font-size: 10px; font-weight: 900; color: #fff;
+            display: flex; align-items: center; justify-content: center;
+            transform: translate(-50%, 50%); 
+            bottom: 8px; 
+            transition: all 0.3s ease; z-index: 10;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        .marker-a { background: var(--blue); }
+        .marker-b { background: var(--red); }
+
+        .diff-value-box {
+            min-width: 60px; text-align: center; border-left: 1px solid #444; padding-left: 10px;
+            display: flex; flex-direction: column; justify-content: center; height: 45px;
+        }
+        .diff-label { font-size: 0.55rem; color: #888; text-transform: uppercase; font-weight: bold; margin-bottom: 2px; }
+        .diff-num { font-size: 1.2rem; font-weight: bold; color: var(--text); }
+    </style>
+</head>
+<body>
+
+<div class="iphone-wrapper">
+    <h2>Калькулятор ГРИП</h2>
+
+    <div class="global-config">
+        <div class="config-item">
+            <label>Шкала (м)</label>
+            <input type="number" id="max-scale-input" value="5" oninput="calculate()">
+        </div>
+        <div class="config-item">
+            <label>Матрица</label>
+            <select id="sensor-format" onchange="calculate()">
+                <option value="0.03" selected>Full Frame</option>
+                <option value="0.02">Super 35</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="lens-card">
+        <div class="lens-header">
+            <span>Оптика А</span>
+            <span id="h-val-1" style="color:var(--blue); font-size: 0.65rem;">ГИПЕРФОКАЛЬНОЕ РАССТОЯНИЕ: -</span>
+        </div>
+        <div class="inputs-grid">
+            <div class="input-group"><label>мм</label><input type="number" id="f-1" value="35" oninput="calculate()"></div>
+            <div class="input-group"><label>f/</label><input type="number" id="N-1" value="2.8" step="0.1" oninput="calculate()"></div>
+            <div class="input-group"><label>дист. м</label><input type="number" id="s-1" value="3.0" step="0.1" oninput="calculate()"></div>
+        </div>
+        <div class="viz">
+            <div id="h-tag-1" class="h-tag">H</div>
+            <div class="track" id="track-1">
+                <div id="grid-1"></div>
+                <div id="zone-1" class="dof-zone"></div>
+                <div id="plane-1" class="focus-line"></div>
+                <div id="h-marker-1" class="h-line"></div>
+            </div>
+        </div>
+        <div class="res-row">
+            <div class="res-item"><span>Ближняя</span><b id="near-1">-</b></div>
+            <div class="res-item res-center"><span>ГРИП</span><b id="total-1">-</b></div>
+            <div class="res-item"><span>Дальняя</span><b id="far-1">-</b></div>
+        </div>
+    </div>
+
+    <div class="lens-card">
+        <div class="lens-header">
+            <span>Оптика Б</span>
+            <span id="h-val-2" style="color:var(--blue); font-size: 0.65rem;">ГИПЕРФОКАЛЬНОЕ РАССТОЯНИЕ: -</span>
+        </div>
+        <div class="inputs-grid">
+            <div class="input-group"><label>мм</label><input type="number" id="f-2" value="50" oninput="calculate()"></div>
+            <div class="input-group"><label>f/</label><input type="number" id="N-2" value="2.8" step="0.1" oninput="calculate()"></div>
+            <div class="input-group"><label>дист. м</label><input type="number" id="s-2" value="3.0" step="0.1" oninput="calculate()"></div>
+        </div>
+        <div class="viz">
+            <div id="h-tag-2" class="h-tag">H</div>
+            <div class="track" id="track-2">
+                <div id="grid-2"></div>
+                <div id="zone-2" class="dof-zone"></div>
+                <div id="plane-2" class="focus-line"></div>
+                <div id="h-marker-2" class="h-line"></div>
+            </div>
+        </div>
+        <div class="res-row">
+            <div class="res-item"><span>Ближняя</span><b id="near-2">-</b></div>
+            <div class="res-item res-center"><span>ГРИП</span><b id="total-2">-</b></div>
+            <div class="res-item"><span>Дальняя</span><b id="far-2">-</b></div>
+        </div>
+    </div>
+
+    <div class="bottom-scale-container">
+        <div class="scale-title">Компенсация экспозиции для одинаковой глубины резкости</div>
+        <div class="scale-flex-row">
+            <div class="scale-wrapper">
+                <div class="stops-labels-layer" id="stops-labels"></div>
+                
+                <div class="stops-axis-layer" id="stops-axis">
+                    <div class="scale-line-base"></div>
+                    <div id="marker-a" class="lens-marker marker-a">A</div>
+                    <div id="marker-b" class="lens-marker marker-b">B</div>
+                </div>
+            </div>
+            <div class="diff-value-box">
+                <div class="diff-label">РАЗНИЦА</div>
+                <div class="diff-num" id="diff-val-text">+0.0</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const STOPS = [1.0, 1.4, 2.0, 2.8, 4.0, 5.6, 8.0, 11, 16, 22];
+
+function initStopScale() {
+    const labelsLayer = document.getElementById('stops-labels');
+    const axisLayer = document.getElementById('stops-axis');
+    
+    STOPS.forEach((val, i) => {
+        const pos = (i / (STOPS.length - 1)) * 100;
+        
+        // Цифры
+        const label = document.createElement('div');
+        label.className = 'stop-num';
+        label.style.left = pos + '%';
+        label.innerText = val;
+        labelsLayer.appendChild(label);
+        
+        // Риски
+        const tick = document.createElement('div');
+        tick.className = 'stop-tick-min';
+        tick.style.left = pos + '%';
+        axisLayer.appendChild(tick);
+    });
+}
+
+function getStopPos(f) {
+    const idx = Math.log2(f) * 2; 
+    const maxIdx = Math.log2(22) * 2;
+    return Math.max(0, Math.min(100, (idx / maxIdx) * 100));
+}
+
+function getDOF(f, N, s_m, coc) {
+    const s = s_m * 1000;
+    if (s <= 0 || f <= 0 || N <= 0) return { near: 0, far: 0, hDist: 0 };
+    const H = (Math.pow(f, 2) / (N * coc)) + f;
+    const Dn = (s * (H - f)) / (H + s - 2 * f);
+    let Df = (s >= H) ? Infinity : (s * (H - f)) / (H - s);
+    return { near: Math.max(0, Dn / 1000), far: Df / 1000, hDist: H / 1000 };
+}
+
+function drawGrid(idx, maxScale, pxPerM) {
+    const gridContainer = document.getElementById(`grid-${idx}`);
+    const parentViz = gridContainer.closest('.viz');
+    gridContainer.innerHTML = '';
+    parentViz.querySelectorAll('.grid-label').forEach(l => l.remove());
+    const step = maxScale > 10 ? 2 : 1;
+    for (let m = 0; m <= maxScale; m += step) {
+        const x = m * pxPerM;
+        const tick = document.createElement('div');
+        tick.className = 'grid-tick';
+        tick.style.left = x + 'px';
+        gridContainer.appendChild(tick);
+        const label = document.createElement('div');
+        label.className = 'grid-label';
+        label.style.left = x + 'px';
+        label.innerText = m + 'м';
+        parentViz.appendChild(label);
+    }
+}
+
+function updateUI(idx, maxScale, coc) {
+    const f = parseFloat(document.getElementById(`f-${idx}`).value) || 0;
+    const N = parseFloat(document.getElementById(`N-${idx}`).value) || 0;
+    const s = parseFloat(document.getElementById(`s-${idx}`).value) || 0;
+    const data = getDOF(f, N, s, coc);
+    const trackWidth = document.getElementById(`track-${idx}`).offsetWidth;
+    const pxPerM = trackWidth / maxScale;
+    drawGrid(idx, maxScale, pxPerM);
+    document.getElementById(`near-${idx}`).innerText = data.near.toFixed(2) + "м";
+    document.getElementById(`far-${idx}`).innerText = (data.far === Infinity) ? "∞" : data.far.toFixed(2) + "м";
+    document.getElementById(`total-${idx}`).innerText = (data.far === Infinity) ? "∞" : (data.far - data.near).toFixed(2) + "м";
+    document.getElementById(`h-val-${idx}`).innerText = "ГИПЕРФОКАЛЬНОЕ РАССТОЯНИЕ: " + data.hDist.toFixed(1) + "м";
+    document.getElementById(`plane-${idx}`).style.left = Math.min(s * pxPerM, trackWidth) + "px";
+    const hPos = Math.min(data.hDist * pxPerM, trackWidth);
+    document.getElementById(`h-marker-${idx}`).style.left = hPos + "px";
+    document.getElementById(`h-tag-${idx}`).style.left = hPos + "px";
+    const nearPx = Math.min(data.near * pxPerM, trackWidth);
+    const farPx = (data.far === Infinity) ? trackWidth : Math.min(data.far * pxPerM, trackWidth);
+    const zone = document.getElementById(`zone-${idx}`);
+    zone.style.left = nearPx + "px";
+    zone.style.width = Math.max(farPx - nearPx, 1) + "px";
+}
+
+function calculate() {
+    const maxScale = parseFloat(document.getElementById('max-scale-input').value) || 1;
+    const coc = parseFloat(document.getElementById('sensor-format').value);
+    const f1 = parseFloat(document.getElementById('f-1').value) || 1;
+    const f2 = parseFloat(document.getElementById('f-2').value) || 1;
+    const n1 = parseFloat(document.getElementById('N-1').value) || 1;
+    updateUI(1, maxScale, coc);
+    updateUI(2, maxScale, coc);
+    const diffStops = 4 * Math.log2(f2 / f1);
+    const diffElem = document.getElementById('diff-val-text');
+    let sign = diffStops > 0 ? "+" : "";
+    diffElem.innerText = sign + diffStops.toFixed(1);
+    diffElem.style.color = Math.abs(diffStops) < 0.1 ? "#777" : "var(--accent)";
+    const posA = getStopPos(n1);
+    document.getElementById('marker-a').style.left = posA + "%";
+    const n2_req = n1 * Math.pow(2, diffStops / 2);
+    const posB = getStopPos(n2_req);
+    document.getElementById('marker-b').style.left = posB + "%";
+}
+
+initStopScale();
+calculate();
+window.addEventListener('resize', calculate);
+</script>
+</body>
+</html>
